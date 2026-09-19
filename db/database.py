@@ -1,0 +1,168 @@
+import os
+from pymongo import MongoClient
+from bson import ObjectId
+from dotenv import load_dotenv
+
+load_dotenv()
+
+client = MongoClient(
+    os.getenv("MONGO_URI", "mongodb://localhost:27017"),
+    serverSelectionTimeoutMS=5000,
+)
+
+try:
+    client.admin.command("ping")
+    print("✅ MongoDB ping successful")
+except Exception as exc:
+    print(f"❌ MongoDB ping failed: {exc}")
+    raise
+
+db = client[os.getenv("DB_NAME", "pc_software_bot")]
+
+categories_col = db["categories"]
+software_col   = db["software"]
+users_col      = db["users"]
+admins_col     = db["admins"]
+
+# ── Admin helpers ─────────────────────────────────────────────────────────────
+
+def _normalize_user_id(user_id):
+    if user_id is None:
+        return None
+    if isinstance(user_id, str):
+        user_id = user_id.strip()
+    try:
+        return int(user_id)
+    except (TypeError, ValueError):
+        return user_id
+
+
+def is_admin(user_id):
+    normalized = _normalize_user_id(user_id)
+    query = {"$or": [
+        {"user_id": normalized},
+        {"user_id": str(normalized)},
+    ]}
+    return admins_col.find_one(query) is not None
+
+
+def add_admin(user_id, username=None, added_by=None):
+    from datetime import datetime
+    normalized = _normalize_user_id(user_id)
+    if admins_col.find_one({"$or": [{"user_id": normalized}, {"user_id": str(normalized)}]}):
+        return False  # already admin
+    admins_col.insert_one({
+        "user_id": normalized,
+        "username": username,
+        "added_by": added_by,
+        "added_at": datetime.utcnow(),
+    })
+    return True
+
+
+def remove_admin(user_id):
+    normalized = _normalize_user_id(user_id)
+    result = admins_col.delete_many({"$or": [{"user_id": normalized}, {"user_id": str(normalized)}]})
+    return result.deleted_count > 0
+
+def get_all_admins():
+    return list(admins_col.find())
+
+def admin_count():
+    return admins_col.count_documents({})
+
+# ── Category helpers ──────────────────────────────────────────────────────────
+
+def get_root_categories():
+    return list(categories_col.find({"parent_id": None}).sort("order", 1))
+
+def get_subcategories(parent_id):
+    return list(categories_col.find({"parent_id": ObjectId(parent_id)}).sort("order", 1))
+
+def get_category(cat_id):
+    return categories_col.find_one({"_id": ObjectId(cat_id)})
+
+def get_category_by_name(name):
+    return categories_col.find_one({"name": {"$regex": f"^{name}$", "$options": "i"}})
+
+def insert_category(name, parent_id=None, order=99):
+    doc = {"name": name, "parent_id": ObjectId(parent_id) if parent_id else None, "order": order}
+    return categories_col.insert_one(doc).inserted_id
+
+def update_category(cat_id, **fields):
+    categories_col.update_one({"_id": ObjectId(cat_id)}, {"$set": fields})
+
+def delete_category(cat_id):
+    categories_col.delete_one({"_id": ObjectId(cat_id)})
+    software_col.delete_many({"category_id": ObjectId(cat_id)})
+
+# ── Software helpers ──────────────────────────────────────────────────────────
+
+def get_software_in_category(cat_id):
+    return list(software_col.find({"category_id": ObjectId(cat_id)}).sort("name", 1))
+
+def get_software_by_name(name):
+    return software_col.find_one({"name": {"$regex": f"^{name}$", "$options": "i"}})
+
+def search_software(query):
+    return list(software_col.find({"name": {"$regex": query, "$options": "i"}}).limit(10))
+
+def get_software(sw_id):
+    return software_col.find_one({"_id": ObjectId(sw_id)})
+
+def insert_software(name, category_id, link_64=None, link_32=None,
+                    file_id_64=None, file_id_32=None, version=None, description=None):
+    from datetime import datetime
+    doc = {
+        "name": name,
+        "category_id": ObjectId(category_id),
+        "link_64": link_64,
+        "link_32": link_32,
+        "file_id_64": file_id_64,
+        "file_id_32": file_id_32,
+        "version": version,
+        "description": description,
+        "added_at": datetime.utcnow(),
+        "updated_at": datetime.utcnow(),
+    }
+    return software_col.insert_one(doc).inserted_id
+
+def update_software(sw_id, **fields):
+    from datetime import datetime
+    fields["updated_at"] = datetime.utcnow()
+    software_col.update_one({"_id": ObjectId(sw_id)}, {"$set": fields})
+
+def delete_software(sw_id):
+    software_col.delete_one({"_id": ObjectId(sw_id)})
+
+def get_all_software():
+    return list(software_col.find().sort("added_at", -1))
+
+# ── User helpers ──────────────────────────────────────────────────────────────
+
+def get_user(user_id):
+    return users_col.find_one({"user_id": user_id})
+
+def upsert_user(user_id, username=None, first_name=None):
+    from datetime import datetime
+    users_col.update_one(
+        {"user_id": user_id},
+        {
+            "$set": {
+                "username": username,
+                "first_name": first_name,
+                "last_seen": datetime.utcnow()
+            },
+            "$setOnInsert": {
+                "joined_at": datetime.utcnow(),
+                "notify_new": True
+            }
+        },
+        upsert=True
+    )
+
+def get_all_user_ids():
+    return [u["user_id"] for u in users_col.find({}, {"user_id": 1})]
+
+def count_users():
+    return users_col.count_documents({})
