@@ -14,10 +14,3 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
-
-# Not needed at runtime
-tests/
-README.md
-Dockerfile
-docker-compose.yml
-.dockerignore
