@@ -1,0 +1,24 @@
+# Secrets: never bake these into the image
+.env
+.env.*
+!.env.example
+
+# VCS / editor
+.git
+.gitignore
+.vscode
+.idea
+
+# Python junk
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Not needed at runtime
+tests/
+README.md
+Dockerfile
+docker-compose.yml
+.dockerignore
