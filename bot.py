@@ -23,7 +23,7 @@ except Exception:
 
 load_dotenv()
 
-bot = telebot.TeleBot(os.getenv("BOT_TOKEN"), parse_mode=None)
+bot = telebot.TeleBot(os.environ["BOT_TOKEN"], parse_mode=None)
 
 def auto_import(folder):
     for filename in sorted(os.listdir(folder)):
@@ -39,5 +39,6 @@ if __name__ == "__main__":
     auto_import("handlers")
     print("🔧 Loading callbacks...")
     auto_import("callbacks")
+    bot.delete_webhook(drop_pending_updates=False)
     print("🤖 Bot is running...")
     bot.infinity_polling(timeout=30, long_polling_timeout=30)
