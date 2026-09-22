@@ -14,7 +14,7 @@ from utils.state_manager import (
 from utils.keyboards import (
     categories_keyboard, programs_keyboard, download_keyboard
 )
-from utils.helpers import format_software_info
+from utils.helpers import is_admin, format_software_info
 
 DESC_MAP = {
     "🔧 Runtimes": (
@@ -36,15 +36,23 @@ DESC_MAP = {
     "🪟 Windows Versions": (
         "🪟 *Windows Versions*\n\n"
         "للحصول على نسخة ويندوز مناسبة لجهازك، تواصل مع الدعم:\n\n"
-        "@PC_Software_Support_Bot"
+        "@PC\\_Software\\_Support\\_Bot"
     ),
 }
 
 
-def _show_root(bot, chat_id, message_id=None):
+def _show_root(bot, chat_id, user_id, message_id=None):
     cats = get_root_categories()
     text = "🗂️ اختر القسم الذي تريده:"
-    kb   = categories_keyboard(cats, show_back=False, show_home=False)
+    kb   = categories_keyboard(
+        cats,
+        show_back=False,
+        show_home=False,
+        add_category_callback="add_category_menu:root" if is_admin(user_id) else None,
+        delete_category_callback="delete_category_menu:root" if is_admin(user_id) else None,
+        add_program_callback=None,
+        edit_category_callback="edit_root_menu" if is_admin(user_id) else None,
+    )
     if message_id:
         bot.edit_message_text(text, chat_id, message_id, reply_markup=kb)
     else:
@@ -57,27 +65,39 @@ def _show_category(bot, chat_id, user_id, cat_id, message_id=None):
     programs = get_software_in_category(cat_id)
 
     # Use custom description if available, otherwise generic header
-    desc = DESC_MAP.get(cat["name"], f"📂 *{cat['name']}*")
+    custom_description = cat.get("description")
+    desc = custom_description or DESC_MAP.get(cat["name"], f"📂 *{cat['name']}*")
+    description_parse_mode = None if custom_description else "Markdown"
 
     if not subcats and not programs:
         # Empty category or special info-only category (e.g. Windows Versions)
         from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
         kb = InlineKeyboardMarkup()
+        if is_admin(user_id):
+            kb.row(InlineKeyboardButton(
+                "✏️ تعديل", callback_data=f"edit_category_menu:{cat_id}"
+            ))
         kb.row(InlineKeyboardButton("🔙 رجوع", callback_data="back"),
                InlineKeyboardButton("🏠 الرئيسية", callback_data="home"))
         if message_id:
             bot.edit_message_text(desc, chat_id, message_id,
-                                  parse_mode="Markdown", reply_markup=kb)
+                                  parse_mode=description_parse_mode, reply_markup=kb)
         else:
-            bot.send_message(chat_id, desc, parse_mode="Markdown", reply_markup=kb)
+            bot.send_message(chat_id, desc, parse_mode=description_parse_mode, reply_markup=kb)
         return
 
-    kb = programs_keyboard(programs, subcategories=subcats)
+    kb = programs_keyboard(
+        programs,
+        subcategories=subcats,
+        edit_category_callback=(
+            f"edit_category_menu:{cat_id}" if is_admin(user_id) else None
+        ),
+    )
     if message_id:
         bot.edit_message_text(desc, chat_id, message_id,
-                              parse_mode="Markdown", reply_markup=kb)
+                              parse_mode=description_parse_mode, reply_markup=kb)
     else:
-        bot.send_message(chat_id, desc, parse_mode="Markdown", reply_markup=kb)
+        bot.send_message(chat_id, desc, parse_mode=description_parse_mode, reply_markup=kb)
 
 
 def register(bot):
@@ -109,9 +129,57 @@ def register(bot):
             set_program_context(call.from_user.id, current_category)
 
         info = format_software_info(sw)
-        kb   = download_keyboard(sw_id, sw)
+        kb   = download_keyboard(sw_id, sw, show_delete=is_admin(call.from_user.id))
         bot.edit_message_text(info, call.message.chat.id, call.message.message_id,
                               parse_mode="Markdown", reply_markup=kb)
+        bot.answer_callback_query(call.id)
+
+    # ── Admin program editor ─────────────────────────────────────────────────
+
+    @bot.callback_query_handler(func=lambda c: c.data.startswith("edit_program:"))
+    def edit_program_selected(call):
+        if not is_admin(call.from_user.id): return
+        sw_id = call.data.split(":", 1)[1]
+        sw = get_software(sw_id)
+        if not sw:
+            bot.answer_callback_query(call.id, "البرنامج غير موجود!", show_alert=True)
+            return
+        from utils.keyboards import program_edit_inline
+        bot.edit_message_reply_markup(
+            call.message.chat.id,
+            call.message.message_id,
+            reply_markup=program_edit_inline(sw_id),
+        )
+        bot.answer_callback_query(call.id)
+
+    @bot.callback_query_handler(func=lambda c: c.data.startswith("category_back:"))
+    def category_back(call):
+        cat_id = call.data.split(":", 1)[1]
+        _show_category(bot, call.message.chat.id, call.from_user.id,
+                       cat_id, call.message.message_id)
+        bot.answer_callback_query(call.id)
+
+    @bot.callback_query_handler(func=lambda c: c.data == "root_edit_back")
+    def root_edit_back(call):
+        _show_root(bot, call.message.chat.id, call.from_user.id,
+                   call.message.message_id)
+        bot.answer_callback_query(call.id)
+
+    @bot.callback_query_handler(func=lambda c: c.data.startswith("program_back:"))
+    def program_back(call):
+        if not is_admin(call.from_user.id): return
+        sw_id = call.data.split(":", 1)[1]
+        sw = get_software(sw_id)
+        if not sw:
+            bot.answer_callback_query(call.id, "البرنامج غير موجود!", show_alert=True)
+            return
+        bot.edit_message_text(
+            format_software_info(sw),
+            call.message.chat.id,
+            call.message.message_id,
+            parse_mode="Markdown",
+            reply_markup=download_keyboard(sw_id, sw, show_delete=True),
+        )
         bot.answer_callback_query(call.id)
 
     # ── Back ──────────────────────────────────────────────────────────────────
@@ -132,7 +200,7 @@ def register(bot):
         cat_id = current_cat(user_id)
 
         if cat_id is None:
-            _show_root(bot, call.message.chat.id, call.message.message_id)
+            _show_root(bot, call.message.chat.id, user_id, call.message.message_id)
         else:
             _show_category(bot, call.message.chat.id, user_id,
                            cat_id, call.message.message_id)
@@ -143,20 +211,34 @@ def register(bot):
     @bot.callback_query_handler(func=lambda c: c.data == "home")
     def go_home(call):
         reset_nav(call.from_user.id)
-        _show_root(bot, call.message.chat.id, call.message.message_id)
+        _show_root(bot, call.message.chat.id, call.from_user.id, call.message.message_id)
         bot.answer_callback_query(call.id)
 
     # ── Send file ─────────────────────────────────────────────────────────────
 
     @bot.callback_query_handler(func=lambda c: c.data.startswith("send_file:"))
     def send_file(call):
-        _, sw_id, arch = call.data.split(":")
+        parts = call.data.split(":")
+        _, sw_id, arch = parts[:3]
         sw  = get_software(sw_id)
-        fid = sw.get(f"file_id_{arch}") if sw else None
-        if fid:
-            bot.send_document(call.message.chat.id, fid,
-                              caption=f"📦 {sw['name']} ({arch}bit)")
-            bot.answer_callback_query(call.id)
+        value = sw.get(f"file_id_{arch}") if sw else None
+        files = value if isinstance(value, list) else ([value] if value else [])
+        if files:
+            failed = 0
+            for fid in files:
+                try:
+                    bot.send_document(call.message.chat.id, fid,
+                                      caption=f"📦 {sw['name']} ({arch}bit)")
+                except Exception:
+                    failed += 1
+            if failed:
+                bot.answer_callback_query(
+                    call.id,
+                    "❌ أحد الملفات غير صالح. احذفه وأعد رفعه لهذا البوت.",
+                    show_alert=True,
+                )
+            else:
+                bot.answer_callback_query(call.id)
         else:
             bot.answer_callback_query(call.id, "❌ الملف غير متوفر.", show_alert=True)
 
