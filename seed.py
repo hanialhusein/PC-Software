@@ -60,7 +60,6 @@ def seed(first_admin_id: int):
         return {
             "name": name,
             "category_id": cat_id,
-            "link_64": None, "link_32": None,
             "file_id_64": None, "file_id_32": None,
             "version": version,
             "description": description,
@@ -248,7 +247,7 @@ def seed(first_admin_id: int):
     # ── Insert all programs ───────────────────────────────────────────────────
     software_col.insert_many(programs)
     print(f"\n✅ Seeded {len(programs)} programs across 9 categories.")
-    print("⚠️  All download links are empty — fill via /edit in the bot.")
+    print("⚠️  Program files are empty — add them from the program editor in the bot.")
     print(f"\n🚀 Ready. Start the bot and send /admin to get started.")
 
 
