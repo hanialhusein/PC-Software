@@ -3,14 +3,14 @@ from db.database import (
     get_root_categories, get_subcategories, get_category_by_name,
     get_software_by_name, search_software, get_all_user_ids,
     insert_category, insert_software, update_software, delete_software,
-    delete_category, count_users, get_all_software, get_user
+    delete_category, update_category, add_software_file, count_users,
+    get_all_software, get_user
 )
 from utils.state_manager import (
     set_state, get_state, get_state_data, update_state_data, clear_state
 )
 from utils.keyboards import (
-    categories_inline, confirm_inline, edit_fields_inline, simple_inline,
-    list_keyboard
+    cancel_inline, categories_inline, confirm_inline, edit_fields_inline, simple_inline,
 )
 import time
 
@@ -32,11 +32,6 @@ def register(bot):
         text = (
             "🔧 *لوحة الأدمن*\n\n"
             "*إدارة البرامج:*\n"
-            "/add — إضافة برنامج\n"
-            "/addcat — إضافة فئة\n"
-            "/edit — تعديل برنامج\n"
-            "/delprog — حذف برنامج\n"
-            "/delcat — حذف فئة\n"
             "/listcats — عرض الفئات\n"
             "/listprogs — عرض كل البرامج\n\n"
             "*إدارة الأدمنز:*\n"
@@ -44,7 +39,6 @@ def register(bot):
             "/removeadmin — حذف أدمن\n"
             "/listadmins — عرض الأدمنز\n\n"
             "*المستخدمون:*\n"
-            "/broadcast — رسالة جماعية\n"
             "/stats — إحصائيات\n"
         )
         bot.send_message(msg.chat.id, text, parse_mode="Markdown")
@@ -104,6 +98,7 @@ def register(bot):
         lines = []
         for a in admins:
             uname = f"@{a['username']}" if a.get("username") else "بدون يوزر"
+            uname = uname.replace("_", r"\_")
             lines.append(f"• {uname} — `{a['user_id']}`")
         bot.send_message(msg.chat.id, "🔧 *الأدمنز:*\n" + "\n".join(lines), parse_mode="Markdown")
 
@@ -139,55 +134,18 @@ def register(bot):
             parse_mode="Markdown"
         )
 
-    # ── /add ──────────────────────────────────────────────────────────────────
-
-    @bot.message_handler(commands=["add"])
-    def add_prog_start(msg):
-        if not _admin_only(bot, msg): return
-        set_state(msg.from_user.id, "add_prog_name")
-        bot.send_message(msg.chat.id, "➕ *إضافة برنامج جديد*\n\nاسم البرنامج؟", parse_mode="Markdown")
-
-    # ── /addcat ───────────────────────────────────────────────────────────────
-
-    @bot.message_handler(commands=["addcat"])
-    def add_cat_start(msg):
-        if not _admin_only(bot, msg): return
-        set_state(msg.from_user.id, "add_cat_type")
-        kb = list_keyboard(["رئيسية", "فرعية"], nav_back=False, nav_main=False, cols=2)
-        bot.send_message(msg.chat.id, "➕ *إضافة فئة*\n\nرئيسية أم فرعية؟",
-                         parse_mode="Markdown", reply_markup=kb)
-
-    # ── /edit ─────────────────────────────────────────────────────────────────
-
-    @bot.message_handler(commands=["edit"])
-    def edit_prog_start(msg):
-        if not _admin_only(bot, msg): return
-        set_state(msg.from_user.id, "edit_prog_search")
-        bot.send_message(msg.chat.id, "✏️ *تعديل برنامج*\n\nاكتب اسم البرنامج:", parse_mode="Markdown")
-
-    # ── /delprog ──────────────────────────────────────────────────────────────
-
-    @bot.message_handler(commands=["delprog"])
-    def del_prog_start(msg):
-        if not _admin_only(bot, msg): return
-        set_state(msg.from_user.id, "del_prog_search")
-        bot.send_message(msg.chat.id, "🗑️ *حذف برنامج*\n\nاكتب اسم البرنامج:", parse_mode="Markdown")
-
-    # ── /delcat ───────────────────────────────────────────────────────────────
-
-    @bot.message_handler(commands=["delcat"])
-    def del_cat_start(msg):
-        if not _admin_only(bot, msg): return
-        set_state(msg.from_user.id, "del_cat_search")
-        bot.send_message(msg.chat.id, "🗑️ *حذف فئة*\n\nاكتب اسم الفئة:", parse_mode="Markdown")
-
     # ── /broadcast ────────────────────────────────────────────────────────────
 
     @bot.message_handler(commands=["broadcast"])
     def broadcast_start(msg):
         if not _admin_only(bot, msg): return
-        set_state(msg.from_user.id, "broadcast_text")
-        bot.send_message(msg.chat.id, "📢 *رسالة جماعية*\n\nاكتب الرسالة:", parse_mode="Markdown")
+        set_state(msg.from_user.id, "broadcast_message")
+        bot.send_message(
+            msg.chat.id,
+            "📢 *رسالة جماعية*\n\nأرسل النص أو الصورة أو الملف أو أي رسالة تريد بثها:",
+            parse_mode="Markdown",
+            reply_markup=cancel_inline(),
+        )
 
     # ─────────────────────────────────────────────────────────────────────────
     # UNIVERSAL FSM HANDLER
@@ -195,7 +153,11 @@ def register(bot):
 
     @bot.message_handler(
         func=lambda m: is_admin(m.from_user.id) and get_state(m.from_user.id) is not None,
-        content_types=["text", "document", "photo", "video", "audio"]
+        content_types=[
+            "text", "audio", "document", "photo", "sticker", "video",
+            "video_note", "voice", "location", "contact", "poll", "venue",
+            "animation",
+        ]
     )
     def fsm_handler(msg):
         user_id = msg.from_user.id
@@ -204,8 +166,11 @@ def register(bot):
         text    = msg.text or ""
 
         if text.lower() in ("/cancel", "إلغاء"):
+            return_context = data.get("cancel_context")
             clear_state(user_id)
             bot.send_message(msg.chat.id, "✅ تم الإلغاء.")
+            _restore_action_menu(bot, msg.chat.id, user_id, return_context,
+                                 data.get("action_message_id"))
             return
 
         # ══ ADD ADMIN ══════════════════════════════════════════════════════════
@@ -246,30 +211,38 @@ def register(bot):
 
         elif state == "add_prog_name":
             update_state_data(user_id, name=text)
-            set_state(user_id, "add_prog_category", data)
-            all_cats = _flat_categories()
-            kb = categories_inline(all_cats, prefix="addprog_cat")
-            bot.send_message(msg.chat.id, "اختر الفئة:", reply_markup=kb)
+            if data.get("category_id"):
+                set_state(user_id, "add_prog_link64", data)
+                _replace_prompt(bot, msg.chat.id, user_id, data,
+                                "ملف 64bit؟ (أو /skip)")
+            else:
+                set_state(user_id, "add_prog_category", data)
+                all_cats = _flat_categories()
+                kb = categories_inline(all_cats, prefix="addprog_cat")
+                _replace_prompt(bot, msg.chat.id, user_id, data, "اختر الفئة:", kb)
 
         elif state == "add_prog_link64":
-            link, fid = _extract_link_or_file(msg)
-            update_state_data(user_id, link_64=link, file_id_64=fid)
+            if text == "/skip":
+                update_state_data(user_id, file_id_64=None)
+            else:
+                _, fid = _extract_link_or_file(msg)
+                update_state_data(user_id, file_id_64=fid)
             set_state(user_id, "add_prog_link32", data)
-            bot.send_message(msg.chat.id, "رابط أو ملف 32bit؟ (أو /skip)")
+            _replace_prompt(bot, msg.chat.id, user_id, data, "ملف 32bit؟ (أو /skip)")
 
         elif state == "add_prog_link32":
             if text == "/skip":
-                update_state_data(user_id, link_32=None, file_id_32=None)
+                update_state_data(user_id, file_id_32=None)
             else:
-                link, fid = _extract_link_or_file(msg)
-                update_state_data(user_id, link_32=link, file_id_32=fid)
+                _, fid = _extract_link_or_file(msg)
+                update_state_data(user_id, file_id_32=fid)
             set_state(user_id, "add_prog_version", data)
-            bot.send_message(msg.chat.id, "الإصدار؟ (أو /skip)")
+            _replace_prompt(bot, msg.chat.id, user_id, data, "الإصدار؟ (أو /skip)")
 
         elif state == "add_prog_version":
             update_state_data(user_id, version=None if text == "/skip" else text)
             set_state(user_id, "add_prog_description", data)
-            bot.send_message(msg.chat.id, "وصف مختصر؟ (أو /skip)")
+            _replace_prompt(bot, msg.chat.id, user_id, data, "وصف مختصر؟ (أو /skip)")
 
         elif state == "add_prog_description":
             update_state_data(user_id, description=None if text == "/skip" else text)
@@ -282,8 +255,34 @@ def register(bot):
             name = text
             parent_id = data.get("parent_id")
             insert_category(name, parent_id)
+            prompt_message_id = data.get("prompt_message_id")
+            action_message_id = data.get("action_message_id")
             clear_state(user_id)
-            bot.send_message(msg.chat.id, f"✅ تمت إضافة الفئة: *{name}*", parse_mode="Markdown")
+            confirmation = f"✅ تمت إضافة الفئة: *{name}*"
+            if prompt_message_id:
+                bot.edit_message_text(
+                    confirmation,
+                    msg.chat.id,
+                    prompt_message_id,
+                    parse_mode="Markdown",
+                    reply_markup=None,
+                )
+            else:
+                bot.send_message(msg.chat.id, confirmation, parse_mode="Markdown")
+            if action_message_id:
+                try:
+                    bot.delete_message(msg.chat.id, action_message_id)
+                except Exception:
+                    pass
+            _restore_action_menu(bot, msg.chat.id, user_id, data.get("return_context"))
+
+        elif state == "edit_category_description":
+            category_id = data["category_id"]
+            update_category(category_id, description=text)
+            clear_state(user_id)
+            bot.send_message(msg.chat.id, "✅ تم تحديث وصف الفئة.")
+            _restore_action_menu(bot, msg.chat.id, user_id,
+                                 data.get("return_context"), data.get("action_message_id"))
 
         # ══ EDIT PROGRAM ═══════════════════════════════════════════════════════
 
@@ -304,6 +303,10 @@ def register(bot):
         elif state == "edit_prog_value":
             field = data.get("field")
             sw_id = data.get("sw_id")
+            if field in ("link_64", "link_32"):
+                clear_state(user_id)
+                bot.send_message(msg.chat.id, "❌ روابط التحميل لم تعد مدعومة.")
+                return
             if msg.content_type in ("document", "photo", "video", "audio"):
                 _, fid = _extract_link_or_file(msg)
                 update_software(sw_id, **{field: fid})
@@ -311,6 +314,29 @@ def register(bot):
                 update_software(sw_id, **{field: text})
             clear_state(user_id)
             bot.send_message(msg.chat.id, f"✅ تم تحديث *{field}*.", parse_mode="Markdown")
+            _restore_action_menu(bot, msg.chat.id, user_id, data.get("return_context"),
+                                 data.get("action_message_id"))
+
+        # ══ ADD PROGRAM FILE ═════════════════════════════════════════════════
+
+        elif state == "add_program_file":
+            if msg.content_type not in ("document", "photo", "video", "audio"):
+                bot.send_message(msg.chat.id, "❌ أرسل ملفاً، وليس نصاً.")
+                return
+            _, file_id = _extract_link_or_file(msg)
+            if not file_id:
+                bot.send_message(msg.chat.id, "❌ لم أتمكن من قراءة الملف. أرسله مرة أخرى.")
+                return
+            arch = data["arch"]
+            add_software_file(data["sw_id"], arch, file_id)
+            clear_state(user_id)
+            bot.send_message(
+                msg.chat.id,
+                f"✅ تمت إضافة ملف {arch}bit للبرنامج *{data['name']}*.",
+                parse_mode="Markdown",
+            )
+            _restore_action_menu(bot, msg.chat.id, user_id, data.get("return_context"),
+                                 data.get("action_message_id"))
 
         # ══ DELETE PROGRAM ══════════════════════════════════════════════════════
 
@@ -343,11 +369,13 @@ def register(bot):
 
         # ══ BROADCAST ═══════════════════════════════════════════════════════════
 
-        elif state == "broadcast_text":
-            update_state_data(user_id, text=text)
-            set_state(user_id, "broadcast_confirm", data)
+        elif state == "broadcast_message":
+            set_state(user_id, "broadcast_confirm", {
+                "source_chat_id": msg.chat.id,
+                "source_message_id": msg.message_id,
+            })
             bot.send_message(msg.chat.id,
-                             f"سيتم إرسال:\n\n{text}\n\nتأكيد؟",
+                             "سيتم إرسال هذه الرسالة إلى جميع المستخدمين.\n\nتأكيد؟",
                              reply_markup=confirm_inline("broadcast", "all"))
 
 
@@ -361,6 +389,21 @@ def _flat_categories():
         result.append(root)
         result.extend(get_subcategories(root["_id"]))
     return result
+
+
+def _replace_prompt(bot, chat_id, user_id, data, text, reply_markup=None):
+    previous_id = data.get("prompt_message_id")
+    if previous_id:
+        try:
+            bot.delete_message(chat_id, previous_id)
+        except Exception:
+            pass
+    prompt = bot.send_message(
+        chat_id,
+        text,
+        reply_markup=reply_markup or cancel_inline(),
+    )
+    update_state_data(user_id, prompt_message_id=prompt.message_id)
 
 
 def _extract_link_or_file(msg):
@@ -385,12 +428,69 @@ def _save_new_program(bot, chat_id, user_id, d):
     insert_software(
         name=d["name"],
         category_id=d["category_id"],
-        link_64=d.get("link_64"),
-        link_32=d.get("link_32"),
         file_id_64=d.get("file_id_64"),
         file_id_32=d.get("file_id_32"),
         version=d.get("version"),
         description=d.get("description"),
     )
+    prompt_message_id = d.get("prompt_message_id")
     clear_state(user_id)
+    if prompt_message_id:
+        try:
+            bot.delete_message(chat_id, prompt_message_id)
+        except Exception:
+            pass
     bot.send_message(chat_id, f"✅ تمت إضافة *{d['name']}* بنجاح! 🎉", parse_mode="Markdown")
+    _restore_action_menu(bot, chat_id, user_id, d.get("return_context"),
+                         d.get("action_message_id"))
+
+
+def _restore_action_menu(bot, chat_id, user_id, context, message_id=None):
+    if not context:
+        return
+
+    if message_id:
+        try:
+            bot.delete_message(chat_id, message_id)
+        except Exception:
+            pass
+
+    from callbacks.navigation import _show_category, _show_root
+
+    if context.get("type") == "root":
+        _show_root(bot, chat_id, user_id)
+    elif context.get("type") == "category":
+        category_id = context.get("cat_id")
+        if category_id:
+            _show_category(bot, chat_id, user_id, category_id)
+        else:
+            _show_root(bot, chat_id, user_id)
+    elif context.get("type") == "program":
+        from db.database import get_software
+        from utils.helpers import format_software_info
+        from utils.keyboards import download_keyboard
+
+        program_id = context.get("sw_id")
+        program = get_software(program_id) if program_id else None
+        if program:
+            text = format_software_info(program)
+            markup = download_keyboard(program_id, program, show_delete=is_admin(user_id))
+            bot.send_message(chat_id, text, parse_mode="Markdown", reply_markup=markup)
+        else:
+            category_id = context.get("category_id")
+            if category_id:
+                _show_category(bot, chat_id, user_id, category_id)
+            else:
+                _show_root(bot, chat_id, user_id)
+    elif context.get("type") == "program_editor":
+        from db.database import get_software
+        from utils.keyboards import program_edit_inline
+
+        program_id = context.get("sw_id")
+        if get_software(program_id):
+            program = get_software(program_id)
+            from utils.helpers import format_software_info
+            if program:
+                bot.send_message(chat_id, format_software_info(program),
+                                 parse_mode="Markdown",
+                                 reply_markup=program_edit_inline(program_id))
