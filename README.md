@@ -32,11 +32,6 @@ This seeds all categories/programs and sets you as the first admin.
 | Command | Action |
 |---|---|
 | `/admin` | Show all commands |
-| `/add` | Add a program (conversational flow) |
-| `/addcat` | Add a category |
-| `/edit` | Edit a program |
-| `/delprog` | Delete a program |
-| `/delcat` | Delete a category + its programs |
 | `/listcats` | List all categories |
 | `/listprogs` | List all programs |
 | `/addadmin` | Add a new admin (by user_id) |
@@ -55,8 +50,8 @@ This seeds all categories/programs and sets you as the first admin.
 /add
 Bot: اسم البرنامج؟        → VLC Media Player
 Bot: اختر الفئة           → [tap Media Players]
-Bot: رابط 64bit؟          → paste link or send file directly
-Bot: رابط 32bit؟          → /skip
+Bot: ملف 64bit؟           → send a file or /skip
+Bot: ملف 32bit؟           → send a file or /skip
 Bot: الإصدار؟             → 3.0.21
 Bot: وصف؟                 → /skip
 Bot: ✅ تمت الإضافة
@@ -95,6 +90,6 @@ utils/
 | Collection | Purpose |
 |---|---|
 | `categories` | Category tree (parent_id = None for root) |
-| `software` | Programs with 32/64 links or file_ids |
+| `software` | Programs with 32/64 Telegram file_ids |
 | `users` | All users who started the bot |
 | `admins` | Admin user_ids managed from within the bot |
