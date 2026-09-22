@@ -1,6 +1,7 @@
 from utils.state_manager import reset_nav, clear_state
 from db.database import upsert_user, get_user, get_all_admins, get_root_categories
 from utils.keyboards import categories_keyboard
+from utils.helpers import is_admin
 
 WELCOME = (
     "مرحباً بك سيدي 🌹\n\n"
@@ -26,7 +27,19 @@ def register(bot):
 
         cats = get_root_categories()
         bot.send_message(msg.chat.id, WELCOME,
-                         reply_markup=categories_keyboard(cats, show_back=False, show_home=False))
+                         reply_markup=categories_keyboard(
+                             cats,
+                             show_back=False,
+                             show_home=False,
+                             add_category_callback=(
+                                 "add_category_menu:root" if is_admin(user_id) else None
+                             ),
+                             delete_category_callback=(
+                                 "delete_category_menu:root" if is_admin(user_id) else None
+                             ),
+                             add_program_callback=None,
+                             edit_category_callback="edit_root_menu" if is_admin(user_id) else None,
+                         ))
 
         if is_new:
             name     = msg.from_user.first_name or ""
