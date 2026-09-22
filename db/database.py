@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from pymongo import MongoClient
 from bson import ObjectId
 from dotenv import load_dotenv
@@ -23,6 +24,9 @@ categories_col = db["categories"]
 software_col   = db["software"]
 users_col      = db["users"]
 admins_col     = db["admins"]
+
+# Remove legacy URL fields now that files are stored by Telegram file ID.
+software_col.update_many({}, {"$unset": {"link_64": "", "link_32": ""}})
 
 # ── Admin helpers ─────────────────────────────────────────────────────────────
 
@@ -110,14 +114,12 @@ def search_software(query):
 def get_software(sw_id):
     return software_col.find_one({"_id": ObjectId(sw_id)})
 
-def insert_software(name, category_id, link_64=None, link_32=None,
-                    file_id_64=None, file_id_32=None, version=None, description=None):
+def insert_software(name, category_id, file_id_64=None, file_id_32=None,
+                    version=None, description=None):
     from datetime import datetime
     doc = {
         "name": name,
         "category_id": ObjectId(category_id),
-        "link_64": link_64,
-        "link_32": link_32,
         "file_id_64": file_id_64,
         "file_id_32": file_id_32,
         "version": version,
@@ -131,6 +133,29 @@ def update_software(sw_id, **fields):
     from datetime import datetime
     fields["updated_at"] = datetime.utcnow()
     software_col.update_one({"_id": ObjectId(sw_id)}, {"$set": fields})
+
+def add_software_file(sw_id, arch, file_id):
+    field = f"file_id_{arch}"
+    software = software_col.find_one({"_id": ObjectId(sw_id)}, {field: 1}) or {}
+    current = software.get(field)
+    files = current if isinstance(current, list) else ([current] if current else [])
+    if file_id not in files:
+        files.append(file_id)
+    software_col.update_one(
+        {"_id": ObjectId(sw_id)},
+        {"$set": {field: files, "updated_at": datetime.utcnow()}},
+    )
+
+def remove_software_file(sw_id, arch, file_id):
+    field = f"file_id_{arch}"
+    software = software_col.find_one({"_id": ObjectId(sw_id)}, {field: 1}) or {}
+    current = software.get(field)
+    files = current if isinstance(current, list) else ([current] if current else [])
+    files = [existing for existing in files if existing != file_id]
+    software_col.update_one(
+        {"_id": ObjectId(sw_id)},
+        {"$set": {field: files, "updated_at": datetime.utcnow()}},
+    )
 
 def delete_software(sw_id):
     software_col.delete_one({"_id": ObjectId(sw_id)})
