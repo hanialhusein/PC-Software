@@ -75,7 +75,7 @@ def _show_category(bot, chat_id, user_id, cat_id, message_id=None):
         kb = InlineKeyboardMarkup()
         if is_admin(user_id):
             kb.row(InlineKeyboardButton(
-                "✏️ تعديل", callback_data=f"edit_category_menu:{cat_id}"
+                "✏️ تعديل", callback_data=f"edit_category_menu:{cat_id}", style="primary"
             ))
         kb.row(InlineKeyboardButton("🔙 رجوع", callback_data="back"),
                InlineKeyboardButton("🏠 الرئيسية", callback_data="home"))
