@@ -47,7 +47,7 @@ def register(bot):
             notif = (
                 f"👤 *مستخدم جديد!*\n\n"
                 f"الاسم: {name}\n"
-                f"اليوزر: {username}\n"
+                f"اليوزر: `{username}`\n"
                 f"ID: `{user_id}`"
             )
             for admin in get_all_admins():
