@@ -67,7 +67,7 @@ def _show_category(bot, chat_id, user_id, cat_id, message_id=None):
     # Use custom description if available, otherwise generic header
     custom_description = cat.get("description")
     desc = custom_description or DESC_MAP.get(cat["name"], f"📂 *{cat['name']}*")
-    description_parse_mode = None if custom_description else "Markdown"
+    description_parse_mode = "Markdown"
 
     if not subcats and not programs:
         # Empty category or special info-only category (e.g. Windows Versions)
