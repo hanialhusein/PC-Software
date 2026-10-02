@@ -1,5 +1,5 @@
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pymongo import MongoClient
 from bson import ObjectId
 from dotenv import load_dotenv
@@ -24,6 +24,41 @@ categories_col = db["categories"]
 software_col   = db["software"]
 users_col      = db["users"]
 admins_col     = db["admins"]
+
+# ── Type safety for reference fields ─────────────────────────────────────────
+# Fields that must always be stored as ObjectId, per collection. Telegram
+# callback data and user text always arrive as str, so every write converts.
+_OBJECT_ID_FIELDS = {
+    "software":   ("category_id",),
+    "categories": ("parent_id",),
+}
+
+def _normalize(collection, fields):
+    """Return fields with reference fields converted to ObjectId (str or ObjectId in)."""
+    for key in _OBJECT_ID_FIELDS.get(collection, ()):
+        if fields.get(key) is not None:
+            fields[key] = ObjectId(fields[key])
+    return fields
+
+def _install_validators():
+    """DB-level guard: Mongo rejects str values in reference fields.
+
+    'moderate' leaves already-stored legacy documents alone but validates all
+    inserts and any update to documents that are currently valid.
+    """
+    for name, keys in _OBJECT_ID_FIELDS.items():
+        props = {k: {"bsonType": ["objectId", "null"]} for k in keys}
+        try:
+            db.command(
+                "collMod", name,
+                validator={"$jsonSchema": {"bsonType": "object", "properties": props}},
+                validationLevel="moderate",
+                validationAction="error",
+            )
+        except Exception as exc:
+            print(f"⚠️ Could not install validator on {name}: {exc}")
+
+_install_validators()
 
 # Remove legacy URL fields now that files are stored by Telegram file ID.
 software_col.update_many({}, {"$unset": {"link_64": "", "link_32": ""}})
@@ -90,10 +125,11 @@ def get_category_by_name(name):
     return categories_col.find_one({"name": {"$regex": f"^{name}$", "$options": "i"}})
 
 def insert_category(name, parent_id=None, order=99):
-    doc = {"name": name, "parent_id": ObjectId(parent_id) if parent_id else None, "order": order}
+    doc = _normalize("categories", {"name": name, "parent_id": parent_id or None, "order": order})
     return categories_col.insert_one(doc).inserted_id
 
 def update_category(cat_id, **fields):
+    fields = _normalize("categories", fields)
     categories_col.update_one({"_id": ObjectId(cat_id)}, {"$set": fields})
 
 def delete_category(cat_id):
@@ -116,22 +152,22 @@ def get_software(sw_id):
 
 def insert_software(name, category_id, file_id_64=None, file_id_32=None,
                     version=None, description=None):
-    from datetime import datetime
+    now = datetime.now(timezone.utc)
     doc = {
         "name": name,
-        "category_id": ObjectId(category_id),
+        "category_id": category_id,
         "file_id_64": file_id_64,
         "file_id_32": file_id_32,
         "version": version,
         "description": description,
-        "added_at": datetime.utcnow(),
-        "updated_at": datetime.utcnow(),
+        "added_at": now,
+        "updated_at": now,
     }
-    return software_col.insert_one(doc).inserted_id
+    return software_col.insert_one(_normalize("software", doc)).inserted_id
 
 def update_software(sw_id, **fields):
-    from datetime import datetime
-    fields["updated_at"] = datetime.utcnow()
+    fields = _normalize("software", fields)
+    fields["updated_at"] = datetime.now(timezone.utc)
     software_col.update_one({"_id": ObjectId(sw_id)}, {"$set": fields})
 
 def add_software_file(sw_id, arch, file_id):
