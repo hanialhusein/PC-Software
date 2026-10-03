@@ -95,7 +95,7 @@ def add_admin(user_id, username=None, added_by=None):
         "user_id": normalized,
         "username": username,
         "added_by": added_by,
-        "added_at": datetime.utcnow(),
+        "added_at": datetime.now(timezone.utc),
     })
     return True
 
@@ -186,7 +186,7 @@ def add_software_file(sw_id, arch, file_id):
         files.append(file_id)
     software_col.update_one(
         {"_id": ObjectId(sw_id)},
-        {"$set": {field: files, "updated_at": datetime.utcnow()}},
+        {"$set": {field: files, "updated_at": datetime.now(timezone.utc)}},
     )
 
 def remove_software_file(sw_id, arch, file_id):
@@ -197,7 +197,7 @@ def remove_software_file(sw_id, arch, file_id):
     files = [existing for existing in files if existing != file_id]
     software_col.update_one(
         {"_id": ObjectId(sw_id)},
-        {"$set": {field: files, "updated_at": datetime.utcnow()}},
+        {"$set": {field: files, "updated_at": datetime.now(timezone.utc)}},
     )
 
 def delete_software(sw_id):
@@ -213,7 +213,7 @@ def get_user(user_id):
 
 def upsert_user(user_id, username=None, name=None):
     from datetime import datetime
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     if users_col.find_one({"user_id": user_id}, {"_id": 1}):
         users_col.update_one(
             {"user_id": user_id},

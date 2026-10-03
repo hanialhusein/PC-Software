@@ -35,7 +35,7 @@ def seed(first_admin_id: int):
         "user_id": first_admin_id,
         "username": None,
         "added_by": None,
-        "added_at": datetime.utcnow(),
+        "added_at": datetime.now(timezone.utc),
     })
     print(f"👤 First admin: {first_admin_id}")
 
@@ -63,8 +63,8 @@ def seed(first_admin_id: int):
             "file_id_64": None, "file_id_32": None,
             "version": version,
             "description": description,
-            "added_at": datetime.utcnow(),
-            "updated_at": datetime.utcnow(),
+            "added_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
         }
 
     programs = []
