@@ -37,7 +37,6 @@ This seeds all categories/programs and sets you as the first admin.
 | `/addadmin` | Add a new admin (by user_id) |
 | `/removeadmin` | Remove an admin |
 | `/listadmins` | List all admins |
-| `/broadcast` | Send message to all users |
 | `/stats` | Users / programs / admins count |
 
 ## User Commands

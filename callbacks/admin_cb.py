@@ -509,34 +509,7 @@ def register(bot):
                              data.get("return_context"))
         bot.answer_callback_query(call.id)
 
-    # ── Confirm broadcast ─────────────────────────────────────────────────────
-
-    @bot.callback_query_handler(func=lambda c: c.data == "confirm_broadcast:all")
-    def confirm_broadcast(call):
-        if not is_admin(call.from_user.id): return
-        data    = get_state_data(call.from_user.id)
-        source_chat_id = data.get("source_chat_id")
-        source_message_id = data.get("source_message_id")
-        clear_state(call.from_user.id)
-
-        user_ids = get_all_user_ids()
-        bot.edit_message_text(f"📤 جاري الإرسال لـ {len(user_ids)} مستخدم...",
-                              call.message.chat.id, call.message.message_id)
-
-        success, failed = 0, 0
-        for uid in user_ids:
-            try:
-                bot.copy_message(uid, source_chat_id, source_message_id)
-                success += 1
-                time.sleep(0.04)  # ~25 messages/second, below Telegram's limit
-            except Exception:
-                failed += 1
-
-        bot.send_message(call.message.chat.id,
-                         f"✅ تم الإرسال\n✔️ نجح: {success}\n❌ فشل: {failed}")
-        bot.answer_callback_query(call.id)
-
-    # ── Cancel ────────────────────────────────────────────────────────────────
+   # ── Cancel ────────────────────────────────────────────────────────────────
 
     @bot.callback_query_handler(func=lambda c: c.data == "cancel_action")
     def cancel_action(call):

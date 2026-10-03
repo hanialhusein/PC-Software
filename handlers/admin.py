@@ -134,19 +134,6 @@ def register(bot):
             parse_mode="Markdown"
         )
 
-    # ── /broadcast ────────────────────────────────────────────────────────────
-
-    @bot.message_handler(commands=["broadcast"])
-    def broadcast_start(msg):
-        if not _admin_only(bot, msg): return
-        set_state(msg.from_user.id, "broadcast_message")
-        bot.send_message(
-            msg.chat.id,
-            "📢 *رسالة جماعية*\n\nأرسل النص أو الصورة أو الملف أو أي رسالة تريد بثها:",
-            parse_mode="Markdown",
-            reply_markup=cancel_inline(),
-        )
-
     # ─────────────────────────────────────────────────────────────────────────
     # UNIVERSAL FSM HANDLER
     # ─────────────────────────────────────────────────────────────────────────
