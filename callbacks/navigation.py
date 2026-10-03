@@ -1,6 +1,6 @@
 from db.database import (
     get_root_categories, get_subcategories, get_software_in_category,
-    get_category, get_software
+    get_category, get_software, search_software
 )
 from utils.state_manager import (
     push_nav,
@@ -10,9 +10,13 @@ from utils.state_manager import (
     set_program_context,
     get_program_context,
     clear_program_context,
+    set_search_context,
+    get_search_context,
+    clear_search_context,
 )
 from utils.keyboards import (
-    categories_keyboard, programs_keyboard, download_keyboard
+    categories_keyboard, programs_keyboard, download_keyboard,
+    search_results_keyboard,
 )
 from utils.helpers import is_admin, format_software_info
 
@@ -134,6 +138,30 @@ def register(bot):
                               parse_mode="Markdown", reply_markup=kb)
         bot.answer_callback_query(call.id)
 
+    @bot.callback_query_handler(func=lambda c: c.data.startswith("search_prog:"))
+    def search_program_selected(call):
+        sw_id = call.data.split(":", 1)[1]
+        sw = get_software(sw_id)
+        if not sw:
+            bot.answer_callback_query(call.id, "البرنامج غير موجود!", show_alert=True)
+            return
+
+        info = format_software_info(sw)
+        kb = download_keyboard(
+            sw_id,
+            sw,
+            show_delete=is_admin(call.from_user.id),
+            back_callback="search_back",
+        )
+        bot.edit_message_text(
+            info,
+            call.message.chat.id,
+            call.message.message_id,
+            parse_mode="Markdown",
+            reply_markup=kb,
+        )
+        bot.answer_callback_query(call.id)
+
     # ── Admin program editor ─────────────────────────────────────────────────
 
     @bot.callback_query_handler(func=lambda c: c.data.startswith("edit_program:"))
@@ -204,6 +232,29 @@ def register(bot):
         else:
             _show_category(bot, call.message.chat.id, user_id,
                            cat_id, call.message.message_id)
+        bot.answer_callback_query(call.id)
+
+    @bot.callback_query_handler(func=lambda c: c.data == "search_back")
+    def search_back(call):
+        query = get_search_context(call.from_user.id)
+        if not query:
+            bot.answer_callback_query(call.id, "نتائج البحث غير متاحة.", show_alert=True)
+            return
+
+        results = search_software(query)
+        if not results:
+            bot.edit_message_text(
+                f"❌ لم أجد أي برنامج يطابق: {query}",
+                call.message.chat.id,
+                call.message.message_id,
+            )
+        else:
+            bot.edit_message_text(
+                f"🔍 نتائج البحث عن: {query}",
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=search_results_keyboard(results),
+            )
         bot.answer_callback_query(call.id)
 
     # ── Home ──────────────────────────────────────────────────────────────────

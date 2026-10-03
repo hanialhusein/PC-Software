@@ -113,6 +113,18 @@ def programs_keyboard(programs, subcategories=None, show_back=True, show_home=Tr
     return kb
 
 
+def search_results_keyboard(programs):
+    kb = InlineKeyboardMarkup()
+    _add_two_column_rows(kb, [
+        InlineKeyboardButton(
+            program["name"], callback_data=f"search_prog:{program['_id']}"
+        )
+        for program in programs
+    ])
+    kb.row(InlineKeyboardButton("🏠 الرئيسية", callback_data="home"))
+    return kb
+
+
 def category_edit_inline(cat_id):
     kb = InlineKeyboardMarkup()
     kb.row(
@@ -143,7 +155,7 @@ def root_edit_inline():
 
 # ── Program download — shows both 64bit and 32bit independently ───────────────
 
-def download_keyboard(sw_id, sw, show_delete=False):
+def download_keyboard(sw_id, sw, show_delete=False, back_callback="back"):
     kb = InlineKeyboardMarkup()
 
     fid_64  = _file_ids(sw, "64")
@@ -173,7 +185,7 @@ def download_keyboard(sw_id, sw, show_delete=False):
         ))
 
     kb.row(
-        InlineKeyboardButton("🔙 رجوع", callback_data="back"),
+        InlineKeyboardButton("🔙 رجوع", callback_data=back_callback),
         InlineKeyboardButton("🏠 الرئيسية", callback_data="home"),
     )
     return kb

@@ -13,6 +13,7 @@ def _get(user_id):
             "arch": None,
             "nav_stack": [],
             "program_context": None,
+            "search_context": None,
             "state": None,
             "state_data": {},
         }
@@ -55,6 +56,16 @@ def reset_nav(user_id):
     s = _get(user_id)
     s["nav_stack"] = []
     s["program_context"] = None
+    s["search_context"] = None
+
+def set_search_context(user_id, query):
+    _get(user_id)["search_context"] = query
+
+def get_search_context(user_id):
+    return _get(user_id).get("search_context")
+
+def clear_search_context(user_id):
+    _get(user_id)["search_context"] = None
 
 # ── FSM state ─────────────────────────────────────────────────────────────────
 

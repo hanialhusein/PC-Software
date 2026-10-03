@@ -1,4 +1,5 @@
 import os
+import re
 from datetime import datetime, timezone
 from pymongo import MongoClient
 from bson import ObjectId
@@ -145,7 +146,13 @@ def get_software_by_name(name):
     return software_col.find_one({"name": {"$regex": f"^{name}$", "$options": "i"}})
 
 def search_software(query):
-    return list(software_col.find({"name": {"$regex": query, "$options": "i"}}).limit(10))
+    pattern = re.escape(query.strip())
+    return list(software_col.find({
+        "$or": [
+            {"name": {"$regex": pattern, "$options": "i"}},
+            {"description": {"$regex": pattern, "$options": "i"}},
+        ]
+    }).sort("name", 1).limit(10))
 
 def get_software(sw_id):
     return software_col.find_one({"_id": ObjectId(sw_id)})
