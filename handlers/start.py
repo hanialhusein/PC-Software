@@ -21,7 +21,11 @@ def register(bot):
         user_id = msg.from_user.id
         is_new  = get_user(user_id) is None
 
-        upsert_user(user_id, msg.from_user.username, msg.from_user.first_name)
+        upsert_user(
+            user_id,
+            username=msg.from_user.username,
+            name=msg.from_user.first_name,
+        )
         clear_state(user_id)
         reset_nav(user_id)
 

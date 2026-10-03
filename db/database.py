@@ -204,23 +204,24 @@ def get_all_software():
 def get_user(user_id):
     return users_col.find_one({"user_id": user_id})
 
-def upsert_user(user_id, username=None, first_name=None):
+def upsert_user(user_id, username=None, name=None):
     from datetime import datetime
-    users_col.update_one(
-        {"user_id": user_id},
-        {
-            "$set": {
-                "username": username,
-                "first_name": first_name,
-                "last_seen": datetime.utcnow()
-            },
-            "$setOnInsert": {
-                "joined_at": datetime.utcnow(),
-                "notify_new": True
-            }
-        },
-        upsert=True
-    )
+    now = datetime.utcnow()
+    if users_col.find_one({"user_id": user_id}, {"_id": 1}):
+        users_col.update_one(
+            {"user_id": user_id},
+            {"$set": {"name": name, "username": username, "last_seen": now}},
+        )
+        return
+
+    users_col.insert_one({
+        "name": name,
+        "username": username,
+        "user_id": user_id,
+        "notify_new": True,
+        "joined_at": now,
+        "last_seen": now,
+    })
 
 def get_all_user_ids():
     return [u["user_id"] for u in users_col.find({}, {"user_id": 1})]
