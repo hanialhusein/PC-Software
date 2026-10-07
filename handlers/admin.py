@@ -39,7 +39,9 @@ def register(bot):
             "/removeadmin — حذف أدمن\n"
             "/listadmins — عرض الأدمنز\n\n"
             "*المستخدمون:*\n"
-            "/stats — إحصائيات\n"
+            "/stats — إحصائيات\n\n"
+            "*الاشتراك الإجباري:*\n"
+            "/channel — إدارة قناة الاشتراك\n"
         )
         bot.send_message(msg.chat.id, text, parse_mode="Markdown")
 
@@ -139,7 +141,12 @@ def register(bot):
     # ─────────────────────────────────────────────────────────────────────────
 
     @bot.message_handler(
-        func=lambda m: is_admin(m.from_user.id) and get_state(m.from_user.id) is not None,
+        func=lambda m: (
+            is_admin(m.from_user.id)
+            and get_state(m.from_user.id) is not None
+            # /channel flow has its own handler (handlers/channel.py)
+            and not str(get_state(m.from_user.id)).startswith("channel_")
+        ),
         content_types=[
             "text", "audio", "document", "photo", "sticker", "video",
             "video_note", "voice", "location", "contact", "poll", "venue",
