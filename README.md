@@ -25,6 +25,13 @@ docker-compose exec bot python seed.py 123456789
 ```
 This seeds all categories/programs and sets you as the first admin.
 
+### 4. Force-subscribe (optional)
+Admins run `/channel` in the bot, add the bot as an **administrator** of the channel,
+then press **Add channel** and send `@username`, the channel link, or a forwarded message.
+The channel is stored in the `channels` collection. **Remove channel** turns the gate off.
+Admins are exempt. If the membership check itself errors (e.g. the bot was demoted) it is
+logged and users are let through.
+
 ---
 
 ## Admin Commands
@@ -38,6 +45,7 @@ This seeds all categories/programs and sets you as the first admin.
 | `/removeadmin` | Remove an admin |
 | `/listadmins` | List all admins |
 | `/stats` | Users / programs / admins count |
+| `/channel` | Set / edit / remove the required-subscription channel |
 
 ## User Commands
 
@@ -72,6 +80,7 @@ seed.py              ← one-time seeder (python seed.py <user_id>)
 db/database.py       ← all MongoDB ops (categories, software, users, admins)
 handlers/
   start.py           ← /start, arch picker
+  channel.py         ← /channel (required-subscription channel)
   menu.py            ← category/program navigation
   search.py          ← /search
   admin.py           ← all admin commands + FSM
@@ -92,3 +101,4 @@ utils/
 | `software` | Programs with 32/64 Telegram file_ids |
 | `users` | All users who started the bot |
 | `admins` | Admin user_ids managed from within the bot |
+| `channels` | The single required-subscription channel (managed with `/channel`) |
