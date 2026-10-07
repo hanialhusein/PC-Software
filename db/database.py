@@ -25,6 +25,14 @@ categories_col = db["categories"]
 software_col   = db["software"]
 users_col      = db["users"]
 admins_col     = db["admins"]
+channels_col   = db["channels"]
+
+# Make sure the collection physically exists (Mongo otherwise creates it on first insert).
+try:
+    if "channels" not in db.list_collection_names():
+        db.create_collection("channels")
+except Exception as exc:
+    print(f"⚠️ Could not create channels collection: {exc}")
 
 # ── Type safety for reference fields ─────────────────────────────────────────
 # Fields that must always be stored as ObjectId, per collection. Telegram
@@ -110,6 +118,34 @@ def get_all_admins():
 
 def admin_count():
     return admins_col.count_documents({})
+
+# ── Required-channel helpers ──────────────────────────────────────────────────
+# At most one document: the channel users must join before using the bot.
+#   chat_id, title, username (no @, may be None), link (join URL, may be None),
+#   added_by, added_at
+
+_CHANNEL_KEY = "required_channel"
+
+def get_channel():
+    return channels_col.find_one({"_id": _CHANNEL_KEY})
+
+def set_channel(chat_id, title=None, username=None, link=None, added_by=None):
+    channels_col.replace_one(
+        {"_id": _CHANNEL_KEY},
+        {
+            "_id": _CHANNEL_KEY,
+            "chat_id": chat_id,
+            "title": title,
+            "username": username,
+            "link": link,
+            "added_by": added_by,
+            "added_at": datetime.now(timezone.utc),
+        },
+        upsert=True,
+    )
+
+def remove_channel():
+    return channels_col.delete_one({"_id": _CHANNEL_KEY}).deleted_count > 0
 
 # ── Category helpers ──────────────────────────────────────────────────────────
 
