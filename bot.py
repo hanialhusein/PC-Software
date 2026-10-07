@@ -3,6 +3,8 @@ import dns.resolver
 dns.resolver.default_resolver = dns.resolver.Resolver(configure=False)
 dns.resolver.default_resolver.nameservers = ["8.8.8.8", "1.1.1.1"]
 
+from utils.subscription import SubscriptionMiddleware
+from db.database import get_channel
 from http import client
 import os
 import importlib
@@ -23,7 +25,9 @@ except Exception:
 
 load_dotenv()
 
-bot = telebot.TeleBot(os.environ["BOT_TOKEN"], parse_mode=None)
+bot = telebot.TeleBot(os.environ["BOT_TOKEN"], parse_mode=None, use_class_middlewares=True)
+
+bot.setup_middleware(SubscriptionMiddleware(bot))
 
 def auto_import(folder):
     for filename in sorted(os.listdir(folder)):
@@ -35,6 +39,9 @@ def auto_import(folder):
                 print(f"  ✅ loaded {module_path}")
 
 if __name__ == "__main__":
+    _ch = get_channel()
+    print(f"🔒 Force-subscribe: {_ch.get('title') or _ch['chat_id']}" if _ch
+          else "🔓 Force-subscribe: off (no channel set — use /channel)")
     print("🔧 Loading handlers...")
     auto_import("handlers")
     print("🔧 Loading callbacks...")
